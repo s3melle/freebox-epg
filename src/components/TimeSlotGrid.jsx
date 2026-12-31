@@ -86,6 +86,17 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
     return <div ref={containerRef} className="w-full h-20" />;
   }
 
+  // Ne garder que les chaînes ayant au moins un programme avec une vraie note IMDb.
+  const channelsWithImdb = TNT_CHANNELS.filter((channel) => {
+    const programs = Object.values(epgData[channel.uuid] || {});
+
+    return programs.some((program) => {
+      const rating = ratingsMap?.[program.title]?.imdbRating;
+      const score = Number.parseFloat(rating);
+      return Number.isFinite(score) && score > 0;
+    });
+  });
+
   return (
     <div ref={containerRef} className="w-full">
       <div className="flex sticky top-[52px] z-10 bg-gray-900">
@@ -100,26 +111,32 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
           <NowMarker windowStart={windowStart} pxPerMinute={pxPerMinute} />
         </div>
 
-        {TNT_CHANNELS.map((channel) => {
-          const programs = epgData[channel.uuid] || {};
-          const programList = Object.values(programs);
-          const channelInfo = channelsData?.[channel.uuid];
+        {channelsWithImdb.length > 0 ? (
+          channelsWithImdb.map((channel) => {
+            const programs = epgData[channel.uuid] || {};
+            const programList = Object.values(programs);
+            const channelInfo = channelsData?.[channel.uuid];
 
-          return (
-            <ChannelRow
-              key={channel.uuid}
-              channel={channel}
-              channelInfo={channelInfo}
-              programs={programList}
-              windowStart={windowStart}
-              windowEnd={windowEnd}
-              pxPerMinute={pxPerMinute}
-              channelColWidth={CHANNEL_COL_WIDTH}
-              ratingsMap={ratingsMap}
-              onProgramClick={onProgramClick}
-            />
-          );
-        })}
+            return (
+              <ChannelRow
+                key={channel.uuid}
+                channel={channel}
+                channelInfo={channelInfo}
+                programs={programList}
+                windowStart={windowStart}
+                windowEnd={windowEnd}
+                pxPerMinute={pxPerMinute}
+                channelColWidth={CHANNEL_COL_WIDTH}
+                ratingsMap={ratingsMap}
+                onProgramClick={onProgramClick}
+              />
+            );
+          })
+        ) : (
+          <div className="py-12 text-center text-gray-400">
+            Aucune chaîne ne diffuse de programme avec une note IMDb sur cette plage horaire.
+          </div>
+        )}
       </div>
     </div>
   );
