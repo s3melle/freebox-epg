@@ -24,9 +24,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     cleanExpiredCache();
     setLoading(true);
     setError(null);
+    setRatingsMap({});
 
     const windowStart = new Date(currentEpoch * 1000);
     windowStart.setMinutes(0, 0, 0);
@@ -38,7 +41,7 @@ export default function App() {
     }
 
     Promise.all(fetches)
-      .then((results) => {
+      .then(async (results) => {
         const merged = {};
         for (const result of results) {
           for (const [channelId, programs] of Object.entries(result)) {
@@ -46,31 +49,48 @@ export default function App() {
             Object.assign(merged[channelId], programs);
           }
         }
+
+        if (cancelled) return;
         setEpgData(merged);
 
         const films = [];
         for (const programs of Object.values(merged)) {
           for (const prog of Object.values(programs)) {
-            if (isFilmProgram(prog)) {
-              films.push(prog);
-            }
+            if (isFilmProgram(prog)) films.push(prog);
           }
         }
 
-        const uniqueFilms = [...new Map(films.map((f) => [f.title, f])).values()];
+        const uniqueFilms = [
+          ...new Map(films.map((film) => [film.title, film])).values(),
+        ];
 
-        for (const film of uniqueFilms) {
-          getMovieRatings(film.title)
-            .then((r) => {
-              if (r.tmdbRating || r.imdbRating) {
-                setRatingsMap((prev) => ({ ...prev, [film.title]: r }));
-              }
-            })
-            .catch(() => {});
-        }
+        // Attendre les recherches IMDb avant de filtrer les chaînes.
+        const ratingEntries = await Promise.all(
+          uniqueFilms.map(async (film) => {
+            try {
+              const ratings = await getMovieRatings(film.title);
+              return ratings.tmdbRating || ratings.imdbRating
+                ? [film.title, ratings]
+                : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        if (cancelled) return;
+        setRatingsMap(Object.fromEntries(ratingEntries.filter(Boolean)));
       })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentEpoch]);
 
   const handleProgramClick = useCallback((program) => {
@@ -96,7 +116,9 @@ export default function App() {
         {loading && (
           <div className="flex items-center justify-center py-20">
             <div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full" />
-            <span className="ml-3 text-gray-400">Chargement des programmes...</span>
+            <span className="ml-3 text-gray-400">
+              Chargement des programmes et recherche des notes IMDb...
+            </span>
           </div>
         )}
 
