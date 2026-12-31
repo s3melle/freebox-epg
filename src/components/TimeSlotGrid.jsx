@@ -1,5 +1,4 @@
 import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
-import { TNT_CHANNELS } from '../config/channels';
 import ChannelRow from './ChannelRow';
 
 const WINDOW_HOURS = 3;
@@ -86,14 +85,35 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
     return <div ref={containerRef} className="w-full h-20" />;
   }
 
-  // Ne garder que les chaînes ayant au moins un programme avec une vraie note IMDb.
-  const channelsWithImdb = TNT_CHANNELS.filter((channel) => {
-    const programs = Object.values(epgData[channel.uuid] || {});
+  // Toutes les chaînes Freebox disponibles, triées par numéro.
+  // Certains firmwares omettent le champ "available" : dans ce cas,
+  // la présence de la chaîne dans la réponse API suffit.
+  const availableChannels = Object.values(channelsData || {})
+    .filter((channel) =>
+      channel &&
+      channel.uuid &&
+      channel.name &&
+      channel.available !== false
+    )
+    .sort((a, b) => {
+      const na = Number(a.number);
+      const nb = Number(b.number);
+
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return String(a.name).localeCompare(String(b.name), 'fr');
+    });
+
+  // Afficher les chaînes dont au moins un programme possède une note IMDb
+  // ou TMDB. TMDB évite d'écarter les films notés lorsque la note IMDb manque.
+  const channelsWithImdb = availableChannels.filter((channel) => {
+    const programs = Object.values(epgData?.[channel.uuid] || {});
 
     return programs.some((program) => {
-      const rating = ratingsMap?.[program.title]?.imdbRating;
-      const score = Number.parseFloat(rating);
-      return Number.isFinite(score) && score > 0;
+      const ratings = ratingsMap?.[program.title];
+      const imdb = Number.parseFloat(ratings?.imdbRating);
+      const tmdb = Number.parseFloat(ratings?.tmdbRating);
+      return (Number.isFinite(imdb) && imdb > 0) ||
+             (Number.isFinite(tmdb) && tmdb > 0);
     });
   });
 
