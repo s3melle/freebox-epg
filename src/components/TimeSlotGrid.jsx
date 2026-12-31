@@ -85,9 +85,9 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
     return <div ref={containerRef} className="w-full h-20" />;
   }
 
-  // Toutes les chaînes Freebox disponibles, triées par numéro.
-  // Certains firmwares omettent le champ "available" : dans ce cas,
-  // la présence de la chaîne dans la réponse API suffit.
+  // Toutes les chaînes Freebox disponibles sont affichées.
+  // Les notes IMDb/TMDB servent uniquement à enrichir les programmes,
+  // jamais à décider si une chaîne doit apparaître dans la grille.
   const availableChannels = Object.values(channelsData || {})
     .filter((channel) =>
       channel &&
@@ -103,20 +103,6 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
       return String(a.name).localeCompare(String(b.name), 'fr');
     });
 
-  // Afficher les chaînes dont au moins un programme possède une note IMDb
-  // ou TMDB. TMDB évite d'écarter les films notés lorsque la note IMDb manque.
-  const channelsWithImdb = availableChannels.filter((channel) => {
-    const programs = Object.values(epgData?.[channel.uuid] || {});
-
-    return programs.some((program) => {
-      const ratings = ratingsMap?.[program.title];
-      const imdb = Number.parseFloat(ratings?.imdbRating);
-      const tmdb = Number.parseFloat(ratings?.tmdbRating);
-      return (Number.isFinite(imdb) && imdb > 0) ||
-             (Number.isFinite(tmdb) && tmdb > 0);
-    });
-  });
-
   return (
     <div ref={containerRef} className="w-full">
       <div className="flex sticky top-[52px] z-10 bg-gray-900">
@@ -131,8 +117,8 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
           <NowMarker windowStart={windowStart} pxPerMinute={pxPerMinute} />
         </div>
 
-        {channelsWithImdb.length > 0 ? (
-          channelsWithImdb.map((channel) => {
+        {availableChannels.length > 0 ? (
+          availableChannels.map((channel) => {
             const programs = epgData[channel.uuid] || {};
             const programList = Object.values(programs);
             const channelInfo = channelsData?.[channel.uuid];
@@ -154,7 +140,7 @@ export default function TimeSlotGrid({ epgData, channelsData, ratingsMap, onProg
           })
         ) : (
           <div className="py-12 text-center text-gray-400">
-            Aucune chaîne ne diffuse de programme avec une note IMDb sur cette plage horaire.
+            Aucune chaîne Freebox disponible.
           </div>
         )}
       </div>
